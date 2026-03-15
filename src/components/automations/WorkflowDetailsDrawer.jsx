@@ -228,6 +228,8 @@ export default function WorkflowDetailsDrawer({
                     className={`mt-4 rounded-xl border px-4 py-3 ${
                       workflow.testState === 'processing'
                         ? 'border-sky-500/20 bg-sky-500/10'
+                        : workflow.testState === 'warning'
+                          ? 'border-amber-500/20 bg-amber-500/10'
                         : workflow.testState === 'success'
                           ? 'border-emerald-500/20 bg-emerald-500/10'
                           : 'border-rose-500/20 bg-rose-500/10'
@@ -238,6 +240,8 @@ export default function WorkflowDetailsDrawer({
                         <p className="text-sm font-medium text-slate-950 dark:text-white">
                           {workflow.testState === 'processing'
                             ? workflow.executionStage
+                            : workflow.testState === 'warning'
+                              ? 'Execution completed with review required'
                             : workflow.testState === 'success'
                               ? 'Execution finished successfully'
                               : 'Execution failed during validation'}
@@ -257,6 +261,8 @@ export default function WorkflowDetailsDrawer({
                         className={`h-full rounded-full transition-[width] duration-500 ${
                           workflow.testState === 'processing'
                             ? 'bg-sky-500'
+                            : workflow.testState === 'warning'
+                              ? 'bg-amber-500'
                             : workflow.testState === 'success'
                               ? 'bg-emerald-500'
                               : 'bg-rose-500'

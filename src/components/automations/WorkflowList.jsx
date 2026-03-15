@@ -237,6 +237,8 @@ export default function WorkflowList({ requestedWorkflow = null, onOpenRunHistor
                         className={`rounded-xl border px-3 py-3 text-sm ${
                           workflow.testState === 'processing'
                             ? 'border-sky-500/20 bg-sky-500/10 text-sky-700 dark:text-sky-200'
+                            : workflow.testState === 'warning'
+                              ? 'border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-200'
                             : workflow.testState === 'success'
                               ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200'
                               : 'border-rose-500/20 bg-rose-500/10 text-rose-700 dark:text-rose-200'
@@ -246,6 +248,8 @@ export default function WorkflowList({ requestedWorkflow = null, onOpenRunHistor
                           <p className="font-medium">
                             {workflow.testState === 'processing'
                               ? workflow.executionStage
+                              : workflow.testState === 'warning'
+                                ? 'Most recent test run needs review.'
                               : workflow.testState === 'success'
                                 ? 'Most recent test run passed.'
                                 : 'Most recent test run failed.'}
@@ -259,6 +263,8 @@ export default function WorkflowList({ requestedWorkflow = null, onOpenRunHistor
                             className={`h-full rounded-full transition-[width] duration-500 ${
                               workflow.testState === 'processing'
                                 ? 'bg-sky-500'
+                                : workflow.testState === 'warning'
+                                  ? 'bg-amber-500'
                                 : workflow.testState === 'success'
                                   ? 'bg-emerald-500'
                                   : 'bg-rose-500'

@@ -6,6 +6,7 @@ const activityIcons = {
   completed: Workflow,
   created: PlusCircle,
   failed: AlertTriangle,
+  warning: AlertTriangle,
   generated: Sparkles,
   exported: FileOutput,
   updated: Bot,
@@ -15,6 +16,7 @@ const activityClasses = {
   completed: 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200',
   created: 'border-sky-500/20 bg-sky-500/10 text-sky-700 dark:text-sky-200',
   failed: 'border-rose-500/20 bg-rose-500/10 text-rose-700 dark:text-rose-200',
+  warning: 'border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-200',
   generated: 'border-violet-500/20 bg-violet-500/10 text-violet-700 dark:text-violet-200',
   exported: 'border-sky-500/20 bg-sky-500/10 text-sky-700 dark:text-sky-200',
   updated: 'border-slate-400/20 bg-slate-400/10 text-slate-700 dark:text-slate-200',
@@ -102,7 +104,7 @@ export default function RecentActivity() {
                         onClick={() => {
                           setExpandedItemId((current) => (current === itemId ? '' : itemId))
                           pushToast({
-                            tone: item.type === 'failed' ? 'warning' : 'info',
+                            tone: item.type === 'failed' || item.type === 'warning' ? 'warning' : 'info',
                             title: isExpanded ? 'Activity collapsed' : item.tag,
                             description: isExpanded
                               ? 'Event details were hidden.'

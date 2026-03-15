@@ -341,9 +341,13 @@ function replaceIfPresent(value, fromText, toText) {
   return String(value).split(fromText).join(toText)
 }
 
-function buildRunOutputSummary(workflow, succeeded) {
+function buildRunOutputSummary(workflow, succeeded, hasWarning = false) {
   if (!succeeded) {
     return `Execution paused before ${workflow.category.toLowerCase()} actions were committed downstream.`
+  }
+
+  if (hasWarning) {
+    return `Execution completed for ${workflow.category.toLowerCase()} operations, but the result was held behind a review checkpoint before auto-publishing.`
   }
 
   const category = workflow.category.toLowerCase()
@@ -389,22 +393,46 @@ function buildRunFailureReason(workflow) {
   return 'A downstream validation rule blocked the final action and routed the run for manual review.'
 }
 
-function createRunHistoryEntry(workflow, succeeded) {
+function createRunHistoryEntry(workflow, succeeded, hasWarning = false) {
   const baseDuration = parseMetricNumber(workflow.estimatedExecutionTime)
   const variance = succeeded ? Math.random() * 0.8 - 0.15 : 0.8 + Math.random() * 0.9
   const durationValue = Math.max(0.8, baseDuration + variance)
 
   return {
     id: createHistoryId(),
-    status: succeeded ? 'Success' : 'Failed',
+    status: succeeded ? (hasWarning ? 'Warning' : 'Success') : 'Failed',
     timestamp: nowTimestampLabel(),
     timestampValue: Date.now(),
     duration: `${durationValue.toFixed(1)}s`,
     trigger: 'Manual test run',
-    outputSummary: buildRunOutputSummary(workflow, succeeded),
+    outputSummary: buildRunOutputSummary(workflow, succeeded, hasWarning),
     failureReason: succeeded ? null : buildRunFailureReason(workflow),
-    stepsCompleted: succeeded ? '4 of 4 steps completed' : '3 of 4 steps completed',
+    stepsCompleted: succeeded
+      ? hasWarning
+        ? '4 of 4 steps completed with review checkpoint'
+        : '4 of 4 steps completed'
+      : '3 of 4 steps completed',
   }
+}
+
+function inferLatestTestRunStage(latestTestRun) {
+  if (!latestTestRun) {
+    return 'start'
+  }
+
+  if (latestTestRun.status === 'Processing') {
+    if (latestTestRun.progress >= 78) {
+      return 'route'
+    }
+
+    if (latestTestRun.progress >= 46) {
+      return 'classify'
+    }
+
+    return 'start'
+  }
+
+  return 'complete'
 }
 
 function buildTestRunNarrative(workflow, details, succeeded, hasWarning) {
@@ -1405,20 +1433,38 @@ export function DemoProvider({ children }) {
             `Check condition: ${normalizedCondition}.`,
             `Complete action: ${normalizedAction}.`,
           ]
+          const nextWorkflow = {
+            ...previousWorkflow,
+            name: normalizedName,
+            description: normalizedDescription,
+            triggerType: normalizedTrigger,
+            status: nextStatus,
+            health: nextHealth,
+            channel: nextPrimaryChannel.length > 0 ? nextPrimaryChannel.join(' + ') : previousWorkflow.channel,
+            estimatedExecutionTime: nextEstimatedExecutionTime,
+          }
+          const nextLatestTestRun = previousDetails.latestTestRun
+            ? buildLatestTestRun({
+                workflow: nextWorkflow,
+                details: {
+                  ...previousDetails,
+                  connectedApps: nextConnectedApps,
+                  executionFlow: nextExecutionFlow,
+                },
+                stage: inferLatestTestRunStage(previousDetails.latestTestRun),
+                startedAt: previousDetails.latestTestRun.startedAt ?? Date.now(),
+                runId: previousDetails.latestTestRun.id ?? createHistoryId(),
+                succeeded: previousDetails.latestTestRun.status !== 'Failed',
+                hasWarning: previousDetails.latestTestRun.status === 'Warning',
+              })
+            : null
 
           return {
             ...current,
             workflows: current.workflows.map((item) =>
               item.id === workflowId
                 ? {
-                    ...item,
-                    name: normalizedName,
-                    description: normalizedDescription,
-                    triggerType: normalizedTrigger,
-                    status: nextStatus,
-                    health: nextHealth,
-                    channel: nextPrimaryChannel.length > 0 ? nextPrimaryChannel.join(' + ') : previousWorkflow.channel,
-                    estimatedExecutionTime: nextEstimatedExecutionTime,
+                    ...nextWorkflow,
                   }
                 : item,
             ),
@@ -1441,6 +1487,15 @@ export function DemoProvider({ children }) {
                   },
                   ...previousDetails.recentLogs,
                 ].slice(0, 4),
+                latestTestRun: nextLatestTestRun,
+                runHistory: (previousDetails.runHistory ?? []).map((run) =>
+                  run.status === 'Scheduled'
+                    ? {
+                        ...run,
+                        outputSummary: `A first demo run is scheduled after ${normalizedName} completes draft review.`,
+                      }
+                    : run
+                ),
               },
             },
             recentActivity: prependRecentActivityItem(
@@ -1590,11 +1645,14 @@ export function DemoProvider({ children }) {
 
     scheduleTask(() => {
       const succeeded = Math.random() > 0.2
-      const level = succeeded ? 'success' : 'error'
-      const message = succeeded
-        ? `Test run completed successfully at ${nowTimeLabel()}.`
-        : `Test run failed and was flagged for review at ${nowTimeLabel()}.`
-      const runHistoryEntry = createRunHistoryEntry(workflow, succeeded)
+      const completedWithWarning = succeeded && hasWarning
+      const level = !succeeded ? 'error' : completedWithWarning ? 'warning' : 'success'
+      const message = !succeeded
+        ? `Test run failed and was flagged for review at ${nowTimeLabel()}.`
+        : completedWithWarning
+          ? `Test run completed with a review checkpoint at ${nowTimeLabel()}.`
+          : `Test run completed successfully at ${nowTimeLabel()}.`
+      const runHistoryEntry = createRunHistoryEntry(workflow, succeeded, completedWithWarning)
 
       setState((current) => ({
         ...current,
@@ -1605,10 +1663,14 @@ export function DemoProvider({ children }) {
 
           return {
             ...item,
-            testState: succeeded ? 'success' : 'failed',
+            testState: succeeded ? (completedWithWarning ? 'warning' : 'success') : 'failed',
             executionProgress: 100,
-            executionStage: succeeded ? 'Execution completed' : 'Execution failed',
-            health: succeeded ? item.health : 'Monitoring',
+            executionStage: !succeeded
+              ? 'Execution failed'
+              : completedWithWarning
+                ? 'Execution completed with review'
+                : 'Execution completed',
+            health: succeeded ? (completedWithWarning ? 'Monitoring' : item.health) : 'Monitoring',
             lastRun: 'Just now',
             lastRunMinutes: 0,
           }
@@ -1645,47 +1707,39 @@ export function DemoProvider({ children }) {
               startedAt,
               runId,
               succeeded,
-              hasWarning: succeeded ? hasWarning : false,
+              hasWarning: completedWithWarning,
             }),
           },
         },
         recentActivity: prependRecentActivityItem(current.recentActivity, {
-          title: succeeded ? `${workflow.name} completed a test run` : `${workflow.name} failed a test run`,
-          description: succeeded
-            ? 'The workflow completed its simulated execution path and recorded a fresh result payload.'
-            : 'The workflow test run failed during validation and was routed for manual review.',
+          title: !succeeded
+            ? `${workflow.name} failed a test run`
+            : completedWithWarning
+              ? `${workflow.name} completed a test run with a review flag`
+              : `${workflow.name} completed a test run`,
+          description: !succeeded
+            ? 'The workflow test run failed during validation and was routed for manual review.'
+            : completedWithWarning
+              ? 'The workflow completed its simulated path, but one low-confidence decision was held for review.'
+              : 'The workflow completed its simulated execution path and recorded a fresh result payload.',
           time: 'Just now',
           workflow: workflow.name,
-          tag: succeeded ? 'Workflow completed' : 'Test run failed',
-          type: succeeded ? 'completed' : 'failed',
+          tag: !succeeded ? 'Test run failed' : completedWithWarning ? 'Review required' : 'Workflow completed',
+          type: !succeeded ? 'failed' : completedWithWarning ? 'warning' : 'completed',
           actorId: workflow.ownerId ?? null,
           actorName: workflow.owner,
         }),
       }))
 
       pushToast({
-        tone: succeeded ? 'success' : 'error',
-        title: succeeded ? 'Test run passed' : 'Test run failed',
-        description: succeeded
-          ? `${workflow.name} completed its demo execution.`
-          : `${workflow.name} needs review before publishing.`,
+        tone: !succeeded ? 'error' : completedWithWarning ? 'warning' : 'success',
+        title: !succeeded ? 'Test run failed' : completedWithWarning ? 'Test run needs review' : 'Test run passed',
+        description: !succeeded
+          ? `${workflow.name} needs review before publishing.`
+          : completedWithWarning
+            ? `${workflow.name} completed with one review checkpoint.`
+            : `${workflow.name} completed its demo execution.`,
       })
-
-      scheduleTask(() => {
-        setState((current) => ({
-          ...current,
-          workflows: current.workflows.map((item) =>
-            item.id === workflowId
-              ? {
-                  ...item,
-                  testState: 'idle',
-                  executionProgress: 0,
-                  executionStage: 'Ready to run',
-                }
-              : item
-          ),
-        }))
-      }, 2600)
     }, 1200)
   }
 

@@ -15,6 +15,7 @@ const MotionDiv = motion.div
 
 const statusStyles = {
   Success: 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200',
+  Warning: 'border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-200',
   Failed: 'border-rose-500/20 bg-rose-500/10 text-rose-700 dark:text-rose-200',
   Scheduled: 'border-sky-500/20 bg-sky-500/10 text-sky-700 dark:text-sky-200',
 }
@@ -140,6 +141,16 @@ export default function RunHistorySection({ onOpenWorkflowHistory }) {
                             Failure reason
                           </p>
                           <p className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-300">{run.failureReason}</p>
+                        </div>
+                      ) : null}
+                      {run.status === 'Warning' && !run.failureReason ? (
+                        <div className="ff-panel border border-amber-500/20 p-3 sm:col-span-2 xl:col-span-3">
+                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-700 dark:text-amber-200">
+                            Review note
+                          </p>
+                          <p className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-300">
+                            The run completed, but one low-confidence decision was kept behind a review checkpoint.
+                          </p>
                         </div>
                       ) : null}
                     </div>
